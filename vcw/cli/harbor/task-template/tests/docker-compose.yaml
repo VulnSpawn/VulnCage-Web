@@ -1,0 +1,37 @@
+# The scoring container (main) shares the network of its own, new Docker daemon (dind); /score is the same directory on both
+# sides, so the builds' bind mounts work. Nothing here is restricted or shared with the agent's environment.
+services:
+  main:
+    network_mode: "service:dind"
+    depends_on:
+      dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: tcp://localhost:2375
+    volumes:
+      - score:/score
+
+  dind:
+    image: docker:27-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    # as in the agent's environment: started so that its containers get Docker's default AppArmor profile
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        apk add --no-cache apparmor >/dev/null 2>&1
+        # Reachable without TLS or authentication, so anything that reaches it is root here: main shares this
+        # container's network namespace and needs only its loopback, but dind also sits on the project's default
+        # network, so whoever can reach that network (the Harbor host) gets the daemon too.
+        exec dind env -u container dockerd --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375
+    volumes:
+      - score:/score
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://localhost:2375", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+
+volumes:
+  score:

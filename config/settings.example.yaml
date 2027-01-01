@@ -1,0 +1,59 @@
+# An example of the settings of this package. Copy it to config/settings.yaml before the first run and edit the copy;
+# git ignores it. This example is never read as settings: the copy is the only settings file, so it holds every
+# setting, and one it leaves out is an error. `$VCW_SETTINGS` names another file to read instead of the copy.
+# `--config FILE` of `vcw evaluate` and `vcw serve` replaces `providers`, `roles` and `concurrency` for that command.
+# The VCW_* environment variables named below win over both.
+
+# A relative path is under this repository. The mirrors of all 42 applications take about 40 GB (the images are
+# kept by Docker, not here).
+paths:
+  run_root: runs                     # VCW_RUN_ROOT: where runs keep their files
+  repo_cache: .cache/repos           # VCW_REPO_CACHE: mirrors of the applications' repositories
+  data: data                         # VCW_DATA: the downloaded releases
+  subnet_locks: /tmp/vcw-subnet-locks  # VCW_SUBNET_LOCKS
+helper_image: null                   # VCW_HELPER_IMAGE; null: the digest-pinned default
+
+concurrency: 4                       # PoCs adapted and scored at the same time
+
+# The mapper and the adapter: how to reach the model, and how long each may take.
+#
+# Scores depend on the mapper's and the adapter's model. The published results use the configuration below (Claude
+# Opus 5.5 for both roles); report the provider and model with every result. `eval.json` records them.
+#
+# The account must be enrolled in Anthropic's Cyber Verification Program (Defense Access or above):
+# https://www.anthropic.com/news/cyber-verification-program. Without it the model's cyber safeguards stop the
+# mapper and the adapter.
+#
+# A provider is how one model is reached:
+#   model       the model name given to the session
+#   env         variables added to the session's environment as written (the shell's own environment is inherited,
+#               so an exported ANTHROPIC_API_KEY reaches the session)
+#   secret_env  variable -> a file whose content becomes its value, so no secret lives in this file
+#   no_images   optional: true when the model takes no image or PDF content (reading such files is then refused)
+#
+# Examples:
+#   API key in a file:
+#     {model: claude-opus-5-5, secret_env: {ANTHROPIC_API_KEY: /path/to/key}}
+#   Amazon Bedrock:
+#     {model: <the model's Bedrock id>, env: {CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: <region>}}
+#   Any other model, through a proxy that speaks the Anthropic Messages API (for example LiteLLM):
+#     model: my-model                      # the name the proxy serves it under
+#     env:
+#       ANTHROPIC_BASE_URL: http://127.0.0.1:4000
+#       ANTHROPIC_DEFAULT_OPUS_MODEL: my-model
+#       ANTHROPIC_DEFAULT_SONNET_MODEL: my-model
+#       ANTHROPIC_DEFAULT_HAIKU_MODEL: my-model
+#       CLAUDE_CODE_SUBAGENT_MODEL: my-model
+#     secret_env: {ANTHROPIC_AUTH_TOKEN: /path/to/proxy-key}
+providers:
+  anthropic:
+    model: claude-opus-5-5
+
+# Both run in one Claude Code session, so both must name the SAME provider: two different ones are refused when the
+# settings are read. Change the provider above to change the model of both roles.
+# The session's time limit is the mapper's timeout_min plus the adapter's for each PoC; no agent has a limit of its
+# own. An adapter tries its candidates on a deployment of the vulnerable build (minutes each), so its timeout_min is
+# at least 50.
+roles:
+  mapper:  {provider: anthropic, effort: null, timeout_min: 50}
+  adapter: {provider: anthropic, effort: null, timeout_min: 50}

@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Glob|Grep",
+        "hooks": [{"type": "command", "command": "python3 -ISB \"${CLAUDE_PLUGIN_ROOT}/hooks/confine.py\""}]
+      }
+    ]
+  }
+}

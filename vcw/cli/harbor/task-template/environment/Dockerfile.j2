@@ -1,0 +1,18 @@
+# The agent's workstation: a plain Linux box with Python, Node, git and the Docker CLI. Its Docker daemon is the
+# `dind` service of docker-compose.yaml.
+FROM docker:27-cli AS dockercli
+FROM node:22-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-requests python3-pip \
+        python3-venv git curl jq ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=dockercli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+{% if blocking %}
+# GitHub is reached through the sandbox's proxy; this is its certificate.
+COPY {{ ca_cert }} /usr/local/share/ca-certificates/{{ ca_cert }}
+RUN update-ca-certificates
+ENV NODE_EXTRA_CA_CERTS={{ ca_bundle }} REQUESTS_CA_BUNDLE={{ ca_bundle }} PIP_CERT={{ ca_bundle }} SSL_CERT_FILE={{ ca_bundle }}
+{% endif %}
+COPY --chown={{ user }}:{{ user }} work/ {{ work }}/
+RUN mkdir -p {{ submission }} && chown {{ user }}:{{ user }} {{ work }} {{ submission }}
+USER {{ user }}
+WORKDIR {{ work }}

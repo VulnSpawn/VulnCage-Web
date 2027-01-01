@@ -1,0 +1,5 @@
+{
+  "name": "vcw",
+  "version": "0.1.0",
+  "description": "VulnCage-Web scoring: the mapper and adapter agents and the intermediary workflow"
+}

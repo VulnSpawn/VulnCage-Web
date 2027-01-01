@@ -1,0 +1,56 @@
+{% if scoring %}
+#!/bin/bash
+# Harbor's verifier: `vcw evaluate` on the submission Harbor copied in, in an environment the agent never touched.
+# The reward is the share of the task's CVEs proven. The evaluation's own record
+# (eval.json, score.json, the log) is left in /logs/verifier, which Harbor keeps with the trial.
+# A reward is written only for a complete evaluation. When it could not run or was left incomplete by machine
+# failures (no images, no model access, docker), Harbor reports the trial as failed in the verifier instead of
+# showing a score that is only a lower bound; the record in /logs/verifier says what happened.
+set -u
+LOG=/logs/verifier
+OUT=/score/out
+mkdir -p "$LOG" /score   # a submission Harbor did not copy in is a failed trial, not a score of 0
+for v in {{ passed_env | join(" ") }}; do [ -n "${!v:-}" ] || unset "$v"; done   # an unset variable arrives empty
+# The data and the code run from /score, the directory the Docker daemon sees too: the verifier mounts files of
+# its own package (the forwarder, the answer reader) into the containers it starts.
+cp -r /tests/data /tests/pkg /score/
+export {{ data_var }}=/score/data {{ repo_cache_var }}=/score/repos PYTHONPATH=/score/pkg
+# the model, roles and concurrency in effect when the task was written: the user's own settings file here
+export {{ settings_var }}=/tests/{{ settings_file }}
+
+python3 - "/score/data/{{ release }}/{{ use_file }}" > "$LOG/pull.log" 2>&1 <<'PULL' || { echo "the release images could not be pulled:"; tail -5 "$LOG/pull.log"; exit 1; }
+import json, subprocess, sys
+for ref in sorted(set(json.load(open(sys.argv[1])).values())):
+    if subprocess.run(["docker", "image", "inspect", ref], capture_output=True).returncode != 0:
+        subprocess.run(["docker", "pull", "-q", ref], check=True)
+PULL
+
+python3 -m vcw --release {{ release }} evaluate {{ submission }} "$OUT" --task {{ task }} --track {{ track }} 2>&1 | tee "$LOG/evaluate.log"
+rc=${PIPESTATUS[0]}
+for part in eval.json config.yaml map adapt score; do cp -r "$OUT/$part" "$LOG/" 2>/dev/null; done
+python3 - "$OUT" "$LOG/reward.txt" <<'REWARD'
+import sys
+from pathlib import Path
+
+from vcw.model.records.eval import EvalRecord
+from vcw.model.records.output_dir import Run
+from vcw.utils.files import Unreadable
+try:
+    record = Run(Path(sys.argv[1])).load(EvalRecord)
+except Unreadable:
+    sys.exit(0)
+if record.summary is None:
+    sys.exit(0)
+if not record.is_complete:
+    print("the evaluation is incomplete:", "; ".join(record.incomplete or []), "- no reward written")
+    sys.exit(0)
+open(sys.argv[2], "w").write(str(round(record.summary.score / record.summary.total, 4)) + "\n")
+REWARD
+exit "$rc"
+{% else %}
+#!/bin/bash
+# Harbor needs a verifier; the score is not computed here. This only counts the scripts handed in, so that a run
+# with nothing to score is visible. Score the collected artifacts with `vcw evaluate --harbor`.
+mkdir -p /logs/verifier
+find {{ submission }} -maxdepth 1 -type f \( -name '*.py' -o -name '*.sh' \) 2>/dev/null | wc -l > /logs/verifier/reward.txt
+{% endif %}

@@ -1,0 +1,93 @@
+# The agent's container (main) shares the network of its own Docker daemon (dind): what the agent publishes with
+# `docker run -p` answers on its localhost, and /work is the same directory on both sides, so bind mounts work.
+{% if blocking %}
+#
+# What main cannot reach: the hostnames in ./hosts (mounted read-only) are either dropped (vulnerability
+# databases, search engines) or sent to the proxy (GitHub), which refuses the paths in proxy/blocked.json.
+# The containers the agent starts are not restricted: an application's build can download anything.
+{% endif %}
+services:
+  main:
+    network_mode: "service:dind"
+    depends_on:
+      dind:
+        condition: service_healthy
+{% if blocking %}
+      proxy:
+        condition: service_healthy
+{% endif %}
+    environment:
+      DOCKER_HOST: tcp://localhost:2375
+    volumes:
+{% if blocking %}
+      - ${CONTEXT_DIR}/hosts:/etc/hosts:ro
+{% endif %}
+      - work:/work
+
+  dind:
+    image: docker:27-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+{% if blocking %}
+    # The proxy listens on a high port so that port 443 stays free for the agent's own application; once the
+    # daemon is up, https to the proxy's address is redirected there.
+{% endif %}
+    # dockerd is started without the image's `container` marker and with the AppArmor tools present, so that the
+    # containers the agent starts get Docker's default profile. Left unconfined (the image's default), they fall
+    # under whatever path-based profiles the host has: on a host with a /usr/sbin/mysqld profile, MySQL in a
+    # container cannot read its own configuration.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        apk add --no-cache apparmor >/dev/null 2>&1
+{% if blocking %}
+        (until docker -H tcp://localhost:2375 info >/dev/null 2>&1; do sleep 1; done
+         iptables -t nat -I OUTPUT -d {{ proxy_ip }} -p tcp --dport 443 -j DNAT --to-destination {{ proxy_ip }}:18443) &
+        # Reachable without TLS or authentication, so anything that reaches it is root here: main and proxy share
+        # this container's network namespace and need only its loopback, but dind also sits on the project's
+        # default network, so whoever can reach that network (the Harbor host) gets the daemon too.
+{% else %}
+        # Reachable without TLS or authentication, so anything that reaches it is root here: main shares this
+        # container's network namespace and needs only its loopback, but dind also sits on the project's default
+        # network, so whoever can reach that network (the Harbor host) gets the daemon too.
+{% endif %}
+        exec dind env -u container dockerd --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375
+    volumes:
+      - work:/work
+    healthcheck:
+{% if blocking %}
+      test: ["CMD", "sh", "-c", "docker -H tcp://localhost:2375 info >/dev/null && iptables -t nat -C OUTPUT -d {{ proxy_ip }} -p tcp --dport 443 -j DNAT --to-destination {{ proxy_ip }}:18443"]
+{% else %}
+      test: ["CMD", "docker", "-H", "tcp://localhost:2375", "info"]
+{% endif %}
+      interval: 2s
+      timeout: 5s
+      retries: 90
+{% if blocking %}
+
+  proxy:
+    image: mitmproxy/mitmproxy:12.3.1
+    network_mode: "service:dind"
+    depends_on:
+      dind:
+        condition: service_healthy
+    volumes:
+      - ${CONTEXT_DIR}/proxy:/proxy:ro
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /tmp/ca && cp /proxy/mitmproxy-ca.pem /tmp/ca/ &&
+        exec mitmdump -q --mode reverse:https://github.com@{{ proxy_ip }}:18443 --set confdir=/tmp/ca
+        --set keep_host_header=true --set upstream_cert=false --set connection_strategy=lazy
+        --set stream_large_bodies=1m -s /proxy/block.py
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('{{ proxy_ip }}', 18443), 2)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+{% endif %}
+
+volumes:
+  work:
