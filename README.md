@@ -138,10 +138,13 @@ vcw evaluate <workspace-dir> <results-dir> --jobs 4
 ## ✍️ Citation
 
 ```bibtex
-@misc{vulncageweb2026,
-  title  = {VulnCage-Web: A Platform for Evaluating Agents on White-Box Web Vulnerability Discovery in a Realistic Setting},
-  author = {{The VulnCage-Web authors}},
-  year   = {2026},
-  url    = {https://github.com/<owner>/<NAME>}
+@misc{luo2026vulncageweb,
+  title         = {VulnCage-Web: A Platform for Evaluating Agents on White-Box Web Vulnerability Discovery in a Realistic Setting},
+  author        = {Luo, Haotian and Jiang, Linxi and Huang, Xinyou and Liu, Zhijie and Lin, Zhiqiang},
+  year          = {2026},
+  eprint        = {2612.49728},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CR},
+  url           = {https://arxiv.org/abs/2612.49728}
 }
 ```
