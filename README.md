@@ -81,7 +81,9 @@ vcw pull all
 
 ### 4. Run White-Box Auditing
 
-#### Claude Code
+We provide three ways to run an agent on the benchmark: Claude Code as in the paper, Harbor, or your own agent.
+
+#### Claude Code (as in the paper)
 
 ```bash
 export ANTHROPIC_API_KEY=...
