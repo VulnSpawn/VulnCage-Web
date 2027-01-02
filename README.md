@@ -8,7 +8,7 @@
 </div>
 
 ## 📰 News
-* **[Dec. 21, 2026]**: VulnCage-Web 2026Q4 is out: 42 applications and 486 CVEs. Get the [dataset](https://huggingface.co/datasets/VulnSpawn/VulnCage-Web) and start with the [Quickstart](#-quickstart).
+* **[Dec. 21, 2026]**: VulnCage-Web is out: 42 applications and 486 CVEs. Get the [dataset](https://huggingface.co/datasets/VulnSpawn/VulnCage-Web) and start with the [Quickstart](#-quickstart).
 * **[Dec. 21, 2026]**: Every task also exports as a [Harbor](https://github.com/harbor-framework/harbor) task, so any agent Harbor supports can run it. See [Harbor](#harbor).
 
 ## 👋 Overview
